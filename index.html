@@ -330,14 +330,27 @@
       <span class="icone">🔍</span> Identificação do Paciente
     </div>
     <div class="campo">
+      <label for="rec-atalho">Busca rápida por iniciais e nascimento</label>
+      <input id="rec-atalho" type="text" maxlength="18" autocomplete="off" autocapitalize="none"
+             placeholder="Ex.: tg2390 ou tg020390" oninput="BuscaRecepcao.digitar(true)">
+      <small>Use as iniciais sem preposições, seguidas do dia, mês e ano.</small>
+    </div>
+    <div class="campo">
+      <label for="rec-final">Últimos 2 dígitos do CPF (opcional)</label>
+      <input id="rec-final" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="Ex.: 42"
+             oninput="BuscaRecepcao.digitar(!!v('rec-atalho').trim())">
+      <small>Com a data completa, também pode usar as três últimas letras do sobrenome no campo Nome.</small>
+    </div>
+    <div id="rec-lista" aria-live="polite" style="margin-bottom:12px"></div>
+    <div class="campo">
       <label>Nome completo *</label>
       <input type="text" id="f-nome" placeholder="Nome completo do paciente"
-             oninput="resetBusca()">
+             oninput="resetBusca(); BuscaRecepcao.digitar(false)">
     </div>
     <div class="campo">
       <label>Data de nascimento *</label>
       <input type="text" id="f-dn" placeholder="DD/MM/AAAA"
-             maxlength="10" oninput="mascaraDN(this); resetBusca()">
+             maxlength="10" oninput="mascaraDN(this); resetBusca(); BuscaRecepcao.digitar(false)">
     </div>
     <div class="campo">
       <label for="f-sexo">Sexo</label>
@@ -562,6 +575,7 @@
 
 </main>
 
+<script src="busca-recepcao.js?v=20261218"></script>
 <script src="medidas-recepcao.js?v=20261030-sexo"></script>
 <script>
 // ══ CONFIGURAÇÃO ══
@@ -650,11 +664,16 @@ function fazerLogin() {
 
 // ══ BUSCA PACIENTE ══
 function buscarPaciente() {
+  if (v('rec-final') || v('rec-atalho')) {
+    BuscaRecepcao.digitar(!!v('rec-atalho').trim());
+    return;
+  }
   var nome = v('f-nome').trim();
   var dn   = v('f-dn').trim();
   if (!nome || !dn) { alertar('alerta-busca', 'erro', 'Informe nome e data de nascimento.'); return; }
   if (!validarDN(dn)) { alertar('alerta-busca', 'erro', 'Data no formato DD/MM/AAAA.'); return; }
 
+  var consulta = BuscaRecepcao.cancelar();
   spinner('sp-buscar', true);
   btn('btn-buscar', true);
   alertar('alerta-busca', '', '');
@@ -662,6 +681,7 @@ function buscarPaciente() {
   fetchJsonComTimeout({ acao: 'buscar', nome: nome, data_nasc: dn }, 22000)
   .then(r => r.json())
   .then(res => {
+    if (!BuscaRecepcao.atual(consulta)) return;
     if (!res.ok) { alertar('alerta-busca', 'erro', res.erro || 'Erro na busca.'); return; }
 
     if (res.encontrado) {
@@ -675,21 +695,24 @@ function buscarPaciente() {
           : (res.historico
           ? '📁 Paciente já atendido anteriormente. Dados de histórico carregados para conferência.'
           : '✅ Ficha de pré-atendimento encontrada e carregada.'));
+      if (res.origem === 'solicitacao') msg = 'Solicitação do site localizada. Confirme a identidade e a disponibilidade da consulta.';
+      if (res.origem === 'marcacao') msg = 'Marcação localizada. Confira a identificação antes de continuar.';
       alertar('alerta-busca', 'ok', msg);
       document.getElementById('badge-pre').textContent =
-        res.historico ? '📁 Paciente retorno' : '✅ Pré-atendimento vinculado';
+        res.origem === 'solicitacao' ? 'Solicitação pendente' : res.origem === 'marcacao' ? 'Marcação localizada' : res.historico ? '📁 Paciente retorno' : '✅ Pré-atendimento vinculado';
       document.getElementById('badge-pre').style.display = 'block';
     } else {
       estado.linhaPre = null;
       estado.dadosPre = null;
-      var avisoBusca = res.multiplos
+      var avisoBusca = res.conflito ? 'CPFs divergentes. Solicite conferência à recepção central antes de vincular.' : res.divergencia ? 'Nome localizado com nascimento diferente. Confira a data antes de prosseguir.' : res.multiplos
         ? '⚠️ Há mais de um paciente local com esse nome. Confirme por CPF/telefone e registre a entrada atual.'
-        : '🆕 Paciente não encontrado no sistema. Será cadastrado como novo.';
+        : 'Nenhuma correspondência exata. Confira nome e nascimento antes de cadastrar.';
       alertar('alerta-busca', 'aviso', avisoBusca);
       document.getElementById('badge-pre').style.display = 'none';
     }
   })
   .catch((erro) => {
+    if (!BuscaRecepcao.atual(consulta)) return;
     alertar('alerta-busca', 'erro', mensagemErroConexao(erro, 'busca'));
   })
   .finally(() => {
@@ -764,6 +787,10 @@ function travarClinico(ro) {
   });
 }
 function resetBusca() {
+  BuscaRecepcao.cancelar();
+  if (estado.dadosPre) {
+    ['f-cpf','f-rg','f-telefone','f-email','f-endereco','f-cidade'].forEach(id => set(id,''));
+  }
   RecepcaoMedidas.limpar();
   limparPistas();
   estado.linhaPre = null;
@@ -779,6 +806,10 @@ function resetBusca() {
 
 // ══ ENVIAR ══
 function enviarRecepcao() {
+  if (v('rec-final') || v('rec-atalho')) {
+    alertar('alerta-envio','erro','Selecione o paciente ou limpe os filtros de busca antes de registrar.');
+    return;
+  }
   var nome      = v('f-nome').trim();
   var dn        = v('f-dn').trim();
   var clinica   = v('f-clinica');
@@ -864,6 +895,7 @@ function enviarRecepcao() {
 
 // ══ NOVO ATENDIMENTO ══
 function novoAtendimento() {
+  BuscaRecepcao.cancelar(); set('rec-atalho',''); set('rec-final','');
   RecepcaoMedidas.limpar();
   ['f-nome','f-dn','f-cpf','f-rg','f-telefone','f-email','f-endereco','f-cidade',
    'f-valor','f-cpf-pag','f-obs','f-qp','f-antecedentes','f-medicacoes','f-alergias',

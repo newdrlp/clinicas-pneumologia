@@ -8,7 +8,7 @@ for(const n of ['index.html','recepcao/index.html']){
  assert(html.includes('RecepcaoMedidas.ler()'));assert(html.includes('RecepcaoMedidas.limpar()'));assert(html.includes('RecepcaoMedidas.preencher(d)'));
  const els={};for(const m of html.matchAll(/id="([^"]+)"/g))els[m[1]]={value:'',style:{},dataset:{},placeholder:'',classList:{add(){},remove(){}},addEventListener(){},options:[],selectedIndex:0};
  const front={console,URLSearchParams,location:{search:''},document:{getElementById(id){return els[id]||null;},addEventListener(){}},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},setTimeout(){return 1;},clearTimeout(){},setInterval(){return 1;},clearInterval(){},scrollTo(){}};
- front.window=front;vm.createContext(front);vm.runInContext(fs.readFileSync(path.join(root,'medidas-recepcao.js'),'utf8'),front);inline.forEach(s=>vm.runInContext(s,front));
+ front.window=front;vm.createContext(front);vm.runInContext(fs.readFileSync(path.join(root,'medidas-recepcao.js'),'utf8'),front);vm.runInContext(fs.readFileSync(path.join(root,'busca-recepcao.js'),'utf8'),front);inline.forEach(s=>vm.runInContext(s,front));
  let capturado=null;front.fetchJsonComTimeout=p=>{capturado=p;return Promise.resolve({json(){return Promise.resolve({ok:false,erro:'Teste sem envio'});}});};
  for(const [id,v] of Object.entries({'f-nome':'Paciente Sintetico','f-dn':'02/03/2000','f-clinica':'Teste','f-pagamento':'Pix','f-peso':'68,5','f-altura':'170','f-tabagismo-mir':'Ex-fumante'}))els[id].value=v;
  front.estado.nomeExibicao='Teste';front.enviarRecepcao();assert.equal(capturado.peso_kg,68.5);assert.equal(capturado.altura_cm,170);assert.equal(capturado.tabagismo_mir,'Ex-fumante');
