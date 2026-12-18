@@ -46,7 +46,7 @@
 <script>
 var ENDPOINT='https://script.google.com/macros/s/AKfycbxa5lYHDL1qhP7MOad4TzuJ5ff7HI_7_PMKwB2d5gxNVWFJTJuktcyqL6FswLvMS9c0/exec';
 var token=(new URLSearchParams(location.search)).get('t')||'';
-var lastAFrente=null, somOn=false, audioCtx=null, pollT=null;
+var ultimoStatus=null, lastAFrente=null, somOn=false, audioCtx=null, pollT=null;
 
 function $(id){return document.getElementById(id);}
 function escapar(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -83,7 +83,7 @@ function ativarAvisos(){
 
 function banner(tipo,msg){
   var b=$('banner');
-  if(!msg){ b.className='banner hidden'; return; }
+  if(!msg){ b.textContent=''; b.className='banner hidden'; return; }
   b.className='banner '+tipo; b.textContent=msg;
 }
 
@@ -102,6 +102,9 @@ function render(res){
     c.innerHTML='<div class="card"><div class="rotulo">Procure a recepção para gerar um novo acompanhamento.</div></div>';
     lastAFrente=null; return;
   }
+  banner('', '');
+  var mudou=res.status!==ultimoStatus;
+  ultimoStatus=res.status;
   var atendido=(res.status==='chamado'||res.status==='em_atendimento');
   var concl=(res.status==='concluido'||res.status==='faltou');
 
@@ -109,11 +112,11 @@ function render(res){
     if(res.a_frente < lastAFrente){ beep('subiu'); banner('subiu','Você subiu na fila!'); }
     else if(res.a_frente > lastAFrente){ beep('alerta'); banner('prio','Um paciente com prioridade especial entrou à sua frente, conforme a lei.'); }
   }
-  if(atendido){ beep('subiu'); banner('subiu','Chegou a sua vez — dirija-se ao atendimento.'); }
+  if(res.status==='chamado'){ if(mudou) beep('subiu'); banner('subiu','Chegou a sua vez — dirija-se ao atendimento.'); }
   lastAFrente = (atendido||concl) ? null : res.a_frente;
 
   if(atendido){
-    c.innerHTML='<div class="card"><div class="rotulo">'+(res.senha?'Senha '+escapar(res.senha)+' · ':'')+escapar(res.nome||'')+'</div><div class="vez">É a sua vez 🎉</div>'+
+    c.innerHTML='<div class="card"><div class="rotulo">'+(res.senha?'Senha '+escapar(res.senha)+' · ':'')+escapar(res.nome||'')+'</div><div class="vez">'+(res.status==='chamado'?'É a sua vez 🎉':'Atendimento em andamento')+'</div>'+
       '<div style="margin-top:8px"><span class="status">'+(res.status==='em_atendimento'?'Em atendimento':'Chamado')+'</span></div></div>';
     return;
   }
