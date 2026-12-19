@@ -153,6 +153,23 @@
   <section class="card hidden" id="quick-adjust-card">
     <h2>Ajuste rápido de atendimento</h2>
     <p>Adicionar um extra, suspender um turno ou trocar atendimento entre unidades.</p>
+<details id="antPainel" hidden style="margin:18px 0;padding:14px;border:1px solid #a5cfc8;border-radius:12px;background:#f4fbfa">
+ <summary style="cursor:pointer;font-weight:700;color:#075d54">Palmares · Sala de espera antecipada</summary>
+ <p style="margin:12px 0">Acesso individual para marcações confirmadas. Não gera senha nem altera a ordem de chegada.</p>
+ <label for="antTurno">Expediente · próximos 90 dias</label>
+ <select id="antTurno"></select>
+ <label for="antDias">Dias antes da consulta · de 0 a 89</label>
+ <input id="antDias" type="number" min="0" max="89" step="1" placeholder="0 libera no próprio dia">
+ <p id="antPrevia" style="margin:10px 0"></p>
+ <div class="botoes"><button id="antSalvar" type="button">Salvar acesso</button><button id="antOff" type="button" class="perigo">Desativar</button><button id="antAtualizar" type="button" class="cinza">Atualizar</button></div>
+ <p role="status" id="antMsg"></p>
+ <div hidden id="antLink">
+ <label for="antUrl" id="antPara"></label><input readonly id="antUrl">
+ <button type="button" id="antCopiar">Copiar link individual</button>
+ <p>Envie somente ao paciente após conferir o contato. Gerar outro link invalida o anterior.</p>
+ </div>
+ <div id="antLista"></div>
+</details>
     <form id="quick-adjust-form">
       <label for="adjustAction">Ação</label>
       <select id="adjustAction"><option value="extra">Adicionar atendimento extra</option><option value="suspend">Suspender atendimento</option><option value="swap">Trocar atendimento</option></select>
@@ -439,6 +456,7 @@ document.addEventListener('DOMContentLoaded', function(){
 });
 </script>
 <script src="regras-agenda.js"></script>
-<script src="ajuste-rapido.js?v=20261003-portal"></script>
+<script src="antecipada.js?v=20261219"></script>
+<script src="ajuste-rapido.js?v=20261219"></script>
 </body>
 </html>

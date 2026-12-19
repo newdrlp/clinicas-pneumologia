@@ -22,6 +22,7 @@
     if(!sess)return;
     try {
       var response=await api({acao:'agenda_ajustes_listar'});
+      document.dispatchEvent(new CustomEvent('palmares-ajustes',{detail:!!response.medicoPalmares}));
       if(!response.ok){el('quick-adjust-card').classList.add('hidden');return;}
       revision=response.revision;units=response.units;
       ['source','target'].forEach(function(prefix){
