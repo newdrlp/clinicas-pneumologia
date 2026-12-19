@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<meta name="referrer" content="no-referrer">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
@@ -40,8 +41,20 @@
 <main>
   <div id="banner" class="banner hidden"></div>
   <div id="conteudo"><div class="card"><div class="rotulo">Carregando…</div></div></div>
+  <section id="areaPal" hidden>
+    <button class="btn-som" style="background:#08645e" hidden id="confPal" onclick="responderPal('confirmar')">Estou a caminho</button>
+    <div id="chatPal" class="card" hidden style="margin-top:12px">
+      <strong>Conversa com o médico</strong>
+      <p class="rodape">Apenas para combinar a chegada. Não envie dados clínicos. Quem tiver seu QR pode ver a conversa. Não compartilhe o link.</p>
+      <div id="logPal" aria-live="polite" style="overflow:auto;max-height:200px;overflow-wrap:anywhere;text-align:left"></div>
+      <input id="textoPal" aria-label="Mensagem ao médico" maxlength="240" autocomplete="off" placeholder="Sua mensagem" style="width:100%;font-size:16px;padding:10px">
+      <button class="btn-som" onclick="responderPal('mensagem')">Enviar mensagem</button>
+    </div>
+    <div id="erroPal" role="status"></div>
+    <button id="telaPal" hidden class="btn-som" onclick="telaPal()">Manter tela ligada</button>
+  </section>
   <button id="btn-som" class="btn-som" onclick="ativarAvisos()">🔔 Ativar avisos sonoros</button>
-  <p class="rodape">Atualiza sozinho a cada 15s. Mantenha esta tela aberta para ouvir os avisos.<br>Esta tela mostra apenas a sua posição.</p>
+  <p class="rodape">Atualiza sozinho a cada 15s. Mantenha esta tela aberta para ouvir os avisos.<br>Não compartilhe seu link.</p>
 </main>
 <script>
 var ENDPOINT='https://script.google.com/macros/s/AKfycbxa5lYHDL1qhP7MOad4TzuJ5ff7HI_7_PMKwB2d5gxNVWFJTJuktcyqL6FswLvMS9c0/exec';
@@ -57,6 +70,79 @@ function fetchJson(payload,ms){
   var op={method:'POST',body:JSON.stringify(payload)}; if(ctrl)op.signal=ctrl.signal;
   var req=fetch(ENDPOINT,op).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r;});
   return Promise.race([req,timeout]).finally(function(){clearTimeout(tId);});
+}
+
+var pal=null,anteriorPal=null,notas=[],bloqueio=null,enviando=false,consulta=0;
+function pararNotas(){
+  notas.forEach(function(o){try{o.stop()}catch(e){}});
+  notas=[];
+}
+function toquePal(n){
+  pararNotas();
+  if(!somOn||!audioCtx)return;
+  for(var i=0;i<n;i++){
+    var o=audioCtx.createOscillator(),g=audioCtx.createGain(),t=audioCtx.currentTime+i*.56;
+    o.frequency.value=i%2?988:784;
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.46,t+.04);
+    g.gain.setValueAtTime(.46,t+.23);g.gain.exponentialRampToValueAtTime(.001,t+.45);
+    o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+.47);notas.push(o);
+  }
+}
+async function telaPal(){
+  try{
+    if(bloqueio){await bloqueio.release();return;}
+    bloqueio=await navigator.wakeLock.request('screen');
+    $('telaPal').textContent='Permitir bloqueio da tela';
+    bloqueio.addEventListener('release',function(){bloqueio=null;$('telaPal').textContent='Manter tela ligada'});
+  }catch(e){$('telaPal').textContent='Tela ligada indisponível. Tentar de novo'}
+}
+function atualizarPal(r){
+  var p=r.pal;
+  if(!p&&!pal)return;
+  if(!p){
+    pararNotas();if(bloqueio)telaPal();
+    $('areaPal').hidden=true;$('textoPal').value='';$('logPal').textContent='';
+    pal=null;return;
+  }
+  var chamado=r.status==='chamado',pre=!chamado&&(r.a_frente===1||!!p.pre);
+  $('areaPal').hidden=false;
+  $('btn-som').disabled=false;
+  $('btn-som').textContent=somOn?'Som ativado · Testar novamente':'Ativar e testar som';
+  $('telaPal').hidden=!navigator.wakeLock;
+  $('confPal').hidden=!chamado||!p.chamada||p.confirmou;
+  $('chatPal').hidden=!p.chat;
+  if(!pal||pal.chat!==p.chat)$('textoPal').value='';
+  if(!pal||JSON.stringify(p.msg)!==JSON.stringify(pal.msg)){
+    var log=$('logPal');log.textContent='';
+    (p.msg||[]).forEach(function(m){
+      var line=document.createElement('p');line.textContent=m[0]+' · '+m[1];log.appendChild(line);
+    });
+    log.scrollTop=log.scrollHeight;
+  }
+  var sinal=chamado?'c'+p.chamada:pre?'p'+p.pre:'';
+  if(chamado&&p.confirmou){pararNotas();banner('subiu','Confirmação registrada. Você está a caminho.');}
+  else if(chamado){if(sinal!==anteriorPal)toquePal(6);}
+  else if(pre){
+    banner('subiu',p.pre?'Prepare-se para o atendimento. Fique perto da recepção.':'Você é o próximo. Fique perto da recepção.');
+    if(sinal!==anteriorPal)toquePal(2);
+  }
+  anteriorPal=sinal;pal=p;
+}
+async function responderPal(op){
+  if(!pal||enviando)return;
+  var texto=$('textoPal').value.trim(),msg=op==='mensagem';
+  if(msg&&(!texto||!pal.chat))return;
+  enviando=true;$('erroPal').textContent='Enviando…';
+  try{
+    var resp=await fetchJson({acao:'sala_pal_paciente',token:token,op:op,chat:pal.chat,chamada:pal.chamada,texto:msg?texto:''},20000);
+    var r=await resp.json();
+    if(!r.ok)throw Error();
+    ++consulta;
+    if(msg&&$('textoPal').value.trim()===texto)$('textoPal').value='';
+    $('erroPal').textContent='';
+    atualizarPal({pal:r.pal,status:r.status,a_frente:lastAFrente});
+  }catch(e){$('erroPal').textContent='Envio não confirmado. Confira antes de tentar novamente.';}
+  finally{enviando=false;}
 }
 
 function beep(tipo){
@@ -78,7 +164,8 @@ function ativarAvisos(){
   somOn=true;
   try{ if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); }catch(e){}
   var b=$('btn-som'); b.textContent='🔔 Avisos ativados'; b.disabled=true;
-  beep('subiu');
+  if(pal){b.disabled=false;b.textContent='Som ativado · Testar novamente';toquePal(2);}
+  else beep('subiu');
 }
 
 function banner(tipo,msg){
@@ -89,14 +176,17 @@ function banner(tipo,msg){
 
 function carregar(){
   if(!token){ render({ok:false,erro:'Link sem identificação. Peça um novo QR na recepção.'}); return; }
+  var id=consulta;
+  if(carregar.lendo)return;carregar.lendo=true;
   fetchJson({acao:'sala_minha_vez',token:token},18000)
     .then(function(r){return r.json();})
-    .then(render)
-    .catch(function(){ /* mantém a tela; tenta no próximo ciclo */ });
+    .then(function(r){if(id===consulta)render(r);})
+    .catch(function(){if(pal)banner('erro','Sem atualização. Confira sua conexão.');}).finally(function(){carregar.lendo=false;});
 }
 
 function render(res){
   var c=$('conteudo');
+  if(!res.ok)atualizarPal({});
   if(!res.ok){
     banner('erro', res.erro||'Não encontramos seu cadastro de hoje.');
     c.innerHTML='<div class="card"><div class="rotulo">Procure a recepção para gerar um novo acompanhamento.</div></div>';
@@ -108,13 +198,14 @@ function render(res){
   var atendido=(res.status==='chamado'||res.status==='em_atendimento');
   var concl=(res.status==='concluido'||res.status==='faltou');
 
-  if(lastAFrente!==null && !atendido && !concl){
+  if(!res.pal && lastAFrente!==null && !atendido && !concl){
     if(res.a_frente < lastAFrente){ beep('subiu'); banner('subiu','Você subiu na fila!'); }
     else if(res.a_frente > lastAFrente){ beep('alerta'); banner('prio','Um paciente com prioridade especial entrou à sua frente, conforme a lei.'); }
   }
-  if(res.status==='chamado'){ if(mudou) beep('subiu'); banner('subiu','Chegou a sua vez — dirija-se ao atendimento.'); }
+  if(res.status==='chamado'){ if(mudou&&!res.pal) beep('subiu'); banner('subiu','Chegou a sua vez — dirija-se ao atendimento.'); }
   lastAFrente = (atendido||concl) ? null : res.a_frente;
 
+  atualizarPal(res);
   if(atendido){
     c.innerHTML='<div class="card"><div class="rotulo">'+(res.senha?'Senha '+escapar(res.senha)+' · ':'')+escapar(res.nome||'')+'</div><div class="vez">'+(res.status==='chamado'?'É a sua vez 🎉':'Atendimento em andamento')+'</div>'+
       '<div style="margin-top:8px"><span class="status">'+(res.status==='em_atendimento'?'Em atendimento':'Chamado')+'</span></div></div>';
@@ -159,6 +250,7 @@ function render(res){
 (function(){
   carregar();
   pollT=setInterval(carregar,15000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&pal)carregar();});
 })();
 </script>
 </body>

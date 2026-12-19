@@ -429,6 +429,11 @@ function cartao(it, servidorMs){
   if(!fim){
     acoes='<div class="acoes">';
     if(it.status==='aguardando') acoes+='<button class="go" onclick="mudar(\''+enc(it.chave)+'\',\'chamado\')">Chamar</button>';
+    if(it.pal && it.status==='chamado'){
+      acoes+='<button class="go" onclick="mudar(\''+enc(it.chave)+'\',\'chamado\')">Repetir chamada</button>';
+      if(it.pal.confirmou)acoes+='<strong style="color:#08645e">A caminho</strong>';
+      else if(it.pal.segundos>=60)acoes+='<strong style="color:#aa321a">Sem confirmação há '+Number(it.pal.segundos)+' s</strong>';
+    }
     if(it.status==='chamado'||it.status==='aguardando') acoes+='<button class="go" onclick="mudar(\''+enc(it.chave)+'\',\'em_atendimento\')">Em atendimento</button>';
     acoes+='<button class="go" onclick="mudar(\''+enc(it.chave)+'\',\'concluido\')">Concluir</button>';
     acoes+='<button class="warn" onclick="mudar(\''+enc(it.chave)+'\',\'faltou\')">Faltou</button>';
