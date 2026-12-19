@@ -168,6 +168,14 @@
  <button type="button" id="antCopiar">Copiar link individual</button>
  <p>Envie somente ao paciente após conferir o contato. Gerar outro link invalida o anterior.</p>
  </div>
+ <fieldset id="fxBox" hidden style="margin:16px 0;padding:12px;border:1px solid #9bc4bc;border-radius:10px">
+ <legend><strong>Faixas de apresentação</strong></legend>
+ <p>Horário de Recife. Defina quando chegar e quantas reservas cabem na faixa. O atendimento pode atrasar. Para hora marcada, mantenha a agenda individual.</p>
+ <div id="fxLinhas"></div>
+ <div class="botoes"><button id="fxAdd" type="button" class="cinza">+ Faixa</button>
+ <button id="fxSalvar" type="button">Salvar faixas</button></div>
+ <small>Salve antes de vincular os pacientes. O fim da faixa não cancela a consulta.</small>
+ </fieldset>
  <div id="antLista"></div>
 </details>
     <form id="quick-adjust-form">
@@ -299,6 +307,7 @@ function marcHtml(m){
     botoes += '<button class="perigo" onclick="mudarStatusMarcacao('+idArgs+',\'cancelada\')">✖</button>';
   return '<div class="'+cls+'">'+
     (m.hora?'<span class="quem">'+escapar(m.hora)+'</span>':'')+
+    (m.apresentacao?'<span class="tagm confirmada">Apresentação '+escapar(m.apresentacao)+'</span>':'')+
     '<span class="quem">'+escapar(m.nome)+'</span>'+
     '<span class="tagm '+m.status+'">'+escapar(m.status)+'</span>'+
     (m.origem==='online'?'<span class="tagm online">🌐 online</span>':'')+
@@ -456,7 +465,7 @@ document.addEventListener('DOMContentLoaded', function(){
 });
 </script>
 <script src="regras-agenda.js"></script>
-<script src="antecipada.js?v=20261219"></script>
+<script src="antecipada.js?v=20261219-faixas"></script>
 <script src="ajuste-rapido.js?v=20261219"></script>
 </body>
 </html>
