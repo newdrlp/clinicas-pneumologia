@@ -31,6 +31,15 @@
   .btn-som{width:100%;border:none;border-radius:10px;padding:13px;font-size:15px;font-weight:700;background:var(--azul);color:#fff;cursor:pointer}
   .btn-som:disabled{background:var(--okbg);color:var(--ok);cursor:default}
   .rodape{font-size:12px;color:var(--suave);text-align:center;margin-top:14px;line-height:1.5}
+
+#fichaPal{margin-top:14px}
+#fichaPal[open]{position:fixed;inset:0;z-index:10;background:white;margin:0;display:flex;flex-direction:column}
+#fichaPal summary{list-style:none;cursor:pointer;background:#09665c;color:white;text-align:center;padding:14px;font-weight:bold;border-radius:10px}
+#fichaPal[open] summary{border-radius:0}
+#fichaPal summary::-webkit-details-marker{display:none}
+#fichaPal iframe{width:100%;border:0;flex:1;min-height:0}
+#fichaPal[open] iframe{display:block;height:calc(100dvh - 95px)}
+#filaResumo{padding:7px;text-align:center;background:#fff2c9;font-size:14px}
 </style>
 </head>
 <body>
@@ -54,6 +63,14 @@
     <button id="telaPal" hidden class="btn-som" onclick="telaPal()">Manter tela ligada</button>
   </section>
   <button id="btn-som" class="btn-som" onclick="ativarAvisos()">🔔 Ativar avisos sonoros</button>
+  <section id="atalhoFicha" hidden>
+    <details id="fichaPal">
+      <summary id="abrirFicha">Adiantar minha ficha clínica</summary>
+      <div id="filaResumo" role="status"></div>
+    </details>
+    <p class="rodape" id="orientacaoFicha">Se ainda não enviou a ficha, informe sintomas, doenças prévias, medicamentos e alergias. Use o mesmo nome e nascimento do pedido. Não preencha enquanto dirige.</p>
+    <p class="rodape" id="avisoFicha" role="status"></p>
+  </section>
   <p class="rodape">Atualiza sozinho a cada 15s. Mantenha esta tela aberta para ouvir os avisos.<br>Não compartilhe seu link.</p>
 </main>
 <script>
@@ -96,9 +113,49 @@ async function telaPal(){
     bloqueio.addEventListener('release',function(){bloqueio=null;$('telaPal').textContent='Manter tela ligada'});
   }catch(e){$('telaPal').textContent='Tela ligada indisponível. Tentar de novo'}
 }
+var frameFicha=null, enviadaFicha=false, sinalFicha='';
+function prepararFicha(r){
+  var detalhes=$('fichaPal');
+  if(!r.pal){
+    if(frameFicha && r.status==='em_atendimento' && !enviadaFicha){
+      detalhes.open=false;
+      $('avisoFicha').textContent='Atendimento iniciado. Avise o médico se a ficha estiver incompleta.';
+    }else{
+      detalhes.open=false;
+      if(frameFicha)frameFicha.remove();
+      frameFicha=null;
+      $('atalhoFicha').hidden=true;
+    }
+    return;
+  }
+  $('atalhoFicha').hidden=false;
+  if(enviadaFicha)return;
+  var proximo=r.a_frente===1||r.pal.pre;
+  $('filaResumo').textContent=r.status==='chamado'?'Você foi chamado. Volte à fila.':proximo?'Prepare-se para o atendimento.':'Fila ativa · Volte sem recarregar para manter o rascunho.';
+  if(r.status==='chamado' && sinalFicha!==('c'+r.pal.chamada)){
+    sinalFicha='c'+r.pal.chamada;
+    if(detalhes.open){
+      detalhes.open=false;
+      $('avisoFicha').textContent='Rascunho mantido nesta tela. Não recarregue a página.';
+    }
+    window.scrollTo(0,0);
+  }
+  detalhes.ontoggle=function(){
+    if(enviadaFicha)return;
+    if(detalhes.open && !frameFicha){
+      frameFicha=document.createElement('iframe');
+      frameFicha.title='Pré-atendimento médico de Palmares';
+      frameFicha.referrerPolicy='no-referrer';
+      frameFicha.src='https://palmares.pneumologia-pe.com.br/pre-atendimento/?via=fila';
+      detalhes.appendChild(frameFicha);
+    }
+    $('abrirFicha').textContent=detalhes.open?'← Voltar à fila sem apagar':'Continuar minha ficha clínica';
+  };
+}
 function atualizarPal(r){
   var p=r.pal;
-  if(!p&&!pal)return;
+  if(!p&&!pal&&!frameFicha)return;
+  prepararFicha(r);
   if(!p){
     pararNotas();if(bloqueio)telaPal();
     $('areaPal').hidden=true;$('textoPal').value='';$('logPal').textContent='';
@@ -248,6 +305,15 @@ function render(res){
 }
 
 (function(){
+  window.addEventListener('message',function(e){
+    if(e.origin!=='https://palmares.pneumologia-pe.com.br'||!frameFicha||e.source!==frameFicha.contentWindow||e.data!=='palmares-ficha-enviada')return;
+    enviadaFicha=true;
+    $('fichaPal').open=false;
+    $('fichaPal').hidden=true;
+    frameFicha.remove();frameFicha=null;
+    $('orientacaoFicha').textContent='Ficha enviada. Continue acompanhando sua vez.';
+    $('avisoFicha').textContent='';
+  });
   carregar();
   pollT=setInterval(carregar,15000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&pal)carregar();});
